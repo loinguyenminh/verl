@@ -754,7 +754,10 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             else:
                 optim_config = None
                 fsdp_config = FSDPEngineConfig()
-
+                if "multi_model" in self.config:
+                    # this is for model like gemma3 which has both text and vision.
+                    fsdp_config = self.config.multi_model.fsdp_config
+                    
             local_path = copy_to_local(self.config.model.path, use_shm=use_shm)
             (
                 self.actor_module_fsdp,

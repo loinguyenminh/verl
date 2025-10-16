@@ -212,8 +212,13 @@ class FSDPSFTTrainer:
         torch_dtype = self.config.model.fsdp_config.get("model_dtype", "fp32")
         torch_dtype = PrecisionType.to_dtype(torch_dtype)
         # load config first
-        config = AutoConfig.from_pretrained(local_model_path, trust_remote_code=trust_remote_code)
-        self.model_config = config
+        model_config = AutoConfig.from_pretrained(local_model_path, trust_remote_code=trust_remote_code)
+        self.model_config = model_config
+        if "gemma3" in str(type(model_config)).lower():
+            from transformers import Gemma3ForCausalLM, Gemma3TextConfig
+            model_config = Gemma3TextConfig.from_pretrained(local_model_path)
+            model_config.architectures = ["Gemma3ForCausalLM"]
+        
         if hasattr(self.model_config, "max_position_embeddings"):
             self.model_config.max_position_embeddings = max(
                 self.model_config.max_position_embeddings, self.config.data.max_length
@@ -223,17 +228,26 @@ class FSDPSFTTrainer:
 
         # This may be very large
         init_context = get_init_weight_context_manager(
-            use_meta_tensor=not config.tie_word_embeddings, mesh=self.device_mesh
+            use_meta_tensor=not model_config.tie_word_embeddings, mesh=self.device_mesh
         )
 
         with init_context():
-            self.model: PreTrainedModel = AutoModelForCausalLM.from_pretrained(
-                local_model_path,
-                config=config,
-                torch_dtype=torch_dtype,
-                attn_implementation="flash_attention_2",
-                trust_remote_code=trust_remote_code,
-            )
+            # Use Gemma3ForCausalLM specifically if it's a Gemma model
+            if "gemma3" in str(type(model_config)).lower():
+                if self.device_mesh.get_rank() == 0:
+                    print("Using Gemma3ForCausalLM model class")
+
+                from transformers import Gemma3ForCausalLM
+                self.model: PreTrainedModel = Gemma3ForCausalLM.from_pretrained(local_model_path,
+                                                                               config=model_config,
+                                                                               torch_dtype=torch.float32,
+                                                                               attn_implementation=self.config.attn_implementation,
+                                                                               trust_remote_code=trust_remote_code)
+            else:
+                self.model: PreTrainedModel = AutoModelForCausalLM.from_pretrained(local_model_path,
+                                                                               config=model_config,
+                                                                               attn_implementation=self.config.attn_implementation,
+                                                                               trust_remote_code=trust_remote_code)
 
             if self.use_remove_padding or self.config.ulysses_sequence_parallel_size > 1:
                 from verl.models.transformers.monkey_patch import apply_monkey_patch

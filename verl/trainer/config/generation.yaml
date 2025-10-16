@@ -52,6 +52,11 @@ actor:
     fsdp_size: -1
     forward_prefetch: False  # FSDP1 forward_prefetch configuration
 
+multi_model:
+ fsdp_config:
+    wrap_policy:
+      transformer_layer_cls_to_wrap: null
+
 ray_kwargs:
   ray_init:
     num_cpus: null # `None` means using all CPUs, which might cause hang if limited in systems like SLURM. Please set to a number allowed then.

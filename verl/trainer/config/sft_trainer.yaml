@@ -31,6 +31,7 @@ model:
     model_dtype: fp32
     wrap_policy:
       min_num_params: 0
+      transformer_layer_cls_to_wrap: null
     cpu_offload: False
     offload_params: False
   external_lib: null
@@ -83,3 +84,5 @@ trainer:
     # For more flexibility, you can specify the contents to load from the checkpoint.
     load_contents: ${trainer.checkpoint.save_contents}
   device: cuda
+
+attn_implementation: flash_attention_2
